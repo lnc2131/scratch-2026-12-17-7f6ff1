@@ -1,0 +1,184 @@
+/*
+ * Three looks. Components are written once in dark Tailwind classes;
+ * .light-mode and .ink-mode on the dashboard root remap them.
+ */
+
+/* ------------------------------------------------------------------ Light */
+.light-mode { color-scheme: light; }
+.light-mode .bg-black, .light-mode.bg-black { background-color: #fff !important; }
+.light-mode .bg-neutral-950 { background-color: #fafafa !important; }
+.light-mode .bg-neutral-900 { background-color: #f5f5f5 !important; }
+.light-mode .bg-neutral-800 { background-color: #e5e5e5 !important; }
+.light-mode .bg-neutral-700 { background-color: #d4d4d4 !important; }
+.light-mode .bg-white { background-color: #0a0a0a !important; }
+.light-mode .text-black { color: #fff !important; }
+.light-mode .text-white { color: #0a0a0a !important; }
+.light-mode .text-neutral-200 { color: #1f1f1f !important; }
+.light-mode .text-neutral-300 { color: #404040 !important; }
+.light-mode .text-neutral-400 { color: #525252 !important; }
+.light-mode .text-neutral-500 { color: #737373 !important; }
+.light-mode .text-neutral-600 { color: #a3a3a3 !important; }
+.light-mode .border-neutral-600,
+.light-mode .border-neutral-700 { border-color: #d4d4d4 !important; }
+.light-mode .border-neutral-800 { border-color: #e5e5e5 !important; }
+.light-mode .border-neutral-900 { border-color: #f0f0f0 !important; }
+.light-mode .border-white { border-color: #0a0a0a !important; }
+.light-mode .hover\:bg-neutral-800:hover { background-color: #e5e5e5 !important; }
+.light-mode .hover\:bg-neutral-900:hover { background-color: #f5f5f5 !important; }
+.light-mode .hover\:text-white:hover { color: #0a0a0a !important; }
+.light-mode .hover\:border-neutral-600:hover,
+.light-mode .hover\:border-neutral-700:hover,
+.light-mode .hover\:border-neutral-500:hover { border-color: #a3a3a3 !important; }
+.light-mode .divide-neutral-800 > :not(:last-child) { border-color: #e5e5e5 !important; }
+.light-mode input::placeholder,
+.light-mode textarea::placeholder { color: #a3a3a3 !important; }
+.light-mode .tag-bar-fade { --tw-gradient-from: #fff !important; }
+.light-mode .text-sky-400 { color: #0369a1 !important; }
+.light-mode .text-green-400 { color: #166534 !important; }
+.light-mode .text-amber-400 { color: #92400e !important; }
+.light-mode .text-red-400 { color: #b91c1c !important; }
+.light-mode .text-rose-400 { color: #be123c !important; }
+.light-mode .text-teal-400 { color: #0f766e !important; }
+.light-mode .text-orange-400,
+.light-mode .text-orange-300 { color: #9a3412 !important; }
+.light-mode .text-cyan-400 { color: #0e7490 !important; }
+.light-mode .text-lime-400 { color: #3f6212 !important; }
+.light-mode .text-fuchsia-400 { color: #a21caf !important; }
+.light-mode .text-slate-300 { color: #334155 !important; }
+.light-mode .text-violet-300 { color: #6d28d9 !important; }
+.light-mode .text-emerald-400 { color: #047857 !important; }
+.light-mode [class*="bg-"][class*="-500/10"],
+.light-mode [class*="bg-"][class*="-400/10"],
+.light-mode [class*="bg-"][class*="-300/10"] { filter: saturate(1.4); background-blend-mode: multiply; }
+.light-mode mark.search-hit { background: #d9770638; box-shadow: 0 0 0 1.5px #d9770638; }
+
+/* ------------------------------------------------------------------ Ink */
+html.ink-root, html.ink-root body { background: #eae8e3; }
+html.ink-root.ink-dark, html.ink-root.ink-dark body { background: #000; }
+.ink-mode {
+  --ink-black: #111111;
+  --ink-900: #1a1a1a;
+  --ink-700: #444444;
+  --ink-500: #8a8a8a;
+  --ink-300: #d6d6d6;
+  --ink-200: #ececec;
+  --ink-100: #eae8e3;
+  --ink-white: #ffffff;
+  --ink-edge: var(--ink-black);
+  --ink-accent: var(--app-ink-accent, var(--ink-black));
+  --ink-accent-ink: var(--app-ink-accent-ink, #ffffff);
+  --ink-ui: "Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ink-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--ink-100);
+  color: var(--ink-black);
+  font-family: var(--ink-ui) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.011em;
+}
+.ink-dark .ink-mode {
+  --ink-black: #f5f5f5;
+  --ink-900: #e5e5e5;
+  --ink-700: #c4c4c4;
+  --ink-500: #8f8f8f;
+  --ink-300: #2c2c2c;
+  --ink-200: #232323;
+  --ink-100: #000000;
+  --ink-white: #161616;
+  --ink-edge: #3a3a3a;
+  --ink-accent-ink: var(--app-ink-accent-ink, #111111);
+  color-scheme: dark;
+  font-weight: 600 !important;
+}
+.ink-dark .ink-mode ::selection { background: #facc1559; }
+
+.ink-mode .bg-black { background-color: var(--ink-100) !important; }
+.ink-mode .bg-neutral-950,
+.ink-mode .bg-neutral-900 { background-color: var(--ink-white) !important; }
+.ink-mode .bg-neutral-800,
+.ink-mode .bg-neutral-700 { background-color: var(--ink-200) !important; }
+.ink-mode .bg-white { background-color: var(--ink-black) !important; }
+.ink-mode .text-black { color: var(--ink-white) !important; }
+.ink-mode .text-white,
+.ink-mode .text-neutral-200 { color: var(--ink-black) !important; }
+.ink-mode .text-neutral-300,
+.ink-mode .text-neutral-400 { color: var(--ink-700) !important; }
+.ink-mode .text-neutral-500,
+.ink-mode .text-neutral-600 { color: var(--ink-500) !important; }
+.ink-mode .hover\:bg-neutral-800:hover,
+.ink-mode .hover\:bg-neutral-900:hover { background-color: var(--ink-200) !important; }
+.ink-mode .hover\:text-white:hover { color: var(--ink-black) !important; }
+
+.ink-mode .border,
+.ink-mode .border-2,
+.ink-mode .border-b,
+.ink-mode .border-t { border-color: var(--ink-edge) !important; }
+.ink-mode .border { border-width: 2px !important; }
+.ink-mode .border-b { border-bottom-width: 2px !important; }
+.ink-mode .border-t { border-top-width: 2px !important; }
+.ink-mode .divide-neutral-800 > :not(:last-child) { border-color: var(--ink-edge) !important; border-bottom-width: 2px !important; }
+
+.ink-mode .rounded-2xl { border-radius: 10px !important; }
+.ink-mode .rounded-xl { border-radius: 8px !important; }
+.ink-mode .rounded-lg,
+.ink-mode .rounded-md { border-radius: 6px !important; }
+.ink-mode [class*="shadow"] { box-shadow: none !important; }
+.ink-mode [class*="backdrop-blur"] { backdrop-filter: none !important; }
+
+.ink-mode .font-mono,
+.ink-mode input,
+.ink-mode textarea,
+.ink-mode code,
+.ink-mode .text-xs,
+.ink-mode .text-\[11px\],
+.ink-mode .text-\[10px\] { font-family: var(--ink-mono) !important; }
+.ink-mode .uppercase { font-family: var(--ink-mono) !important; letter-spacing: 0.18em !important; font-weight: 500 !important; }
+.ink-mode h1,
+.ink-mode h2,
+.ink-mode h3 { font-weight: 800 !important; letter-spacing: -0.02em !important; }
+
+/* Every colored class becomes the single ink accent. */
+.ink-mode [class*="text-sky-"], .ink-mode [class*="text-green-"], .ink-mode [class*="text-amber-"],
+.ink-mode [class*="text-red-"], .ink-mode [class*="text-rose-"], .ink-mode [class*="text-teal-"],
+.ink-mode [class*="text-orange-"], .ink-mode [class*="text-cyan-"], .ink-mode [class*="text-lime-"],
+.ink-mode [class*="text-fuchsia-"], .ink-mode [class*="text-slate-"], .ink-mode [class*="text-violet-"],
+.ink-mode [class*="text-emerald-"] { color: var(--ink-accent) !important; }
+.ink-mode [class*="border-sky-"], .ink-mode [class*="border-green-"], .ink-mode [class*="border-amber-"],
+.ink-mode [class*="border-red-"], .ink-mode [class*="border-rose-"], .ink-mode [class*="border-teal-"],
+.ink-mode [class*="border-orange-"], .ink-mode [class*="border-cyan-"], .ink-mode [class*="border-lime-"],
+.ink-mode [class*="border-fuchsia-"], .ink-mode [class*="border-slate-"], .ink-mode [class*="border-violet-"],
+.ink-mode [class*="border-emerald-"] { border-color: var(--ink-edge) !important; }
+/* Active (filled) chips: accent fill, contrasting text. */
+.ink-mode .chip-active { background: var(--ink-accent) !important; color: var(--ink-accent-ink) !important; border-color: var(--ink-edge) !important; }
+.ink-mode [class*="bg-"][class*="-500/10"],
+.ink-mode [class*="bg-"][class*="-400/10"],
+.ink-mode [class*="bg-"][class*="-300/10"] { background-color: transparent !important; }
+.ink-mode .chip-active[class*="bg-"] { background-color: var(--ink-accent) !important; }
+
+.ink-mode .datehead-line { height: 2px !important; background: var(--ink-edge) !important; }
+.ink-mode .datehead-label { font-family: var(--ink-mono) !important; font-weight: 600 !important; color: var(--ink-black) !important; }
+.ink-mode .text-danger { color: #b91c1c !important; }
+.ink-dark .ink-mode .text-danger { color: #f87171 !important; }
+.ink-mode mark.search-hit { background: #f9a8d4; box-shadow: 0 0 0 1.5px #f9a8d4; }
+
+.ink-mode .app-switch { background: var(--ink-white); box-shadow: inset 0 0 0 2px var(--ink-black); }
+.ink-mode .app-switch::after { background: var(--ink-black); box-shadow: none; }
+.ink-mode .app-switch[data-on="true"] { background: var(--ink-black); }
+.ink-mode .app-switch[data-on="true"]::after { background: var(--ink-white); }
+
+/* Multi-color tags in Ink: each tag keeps its own hue. */
+.ink-tags-multi .ink-mode .tag-sky { --ink-accent: #0ea5e9; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-green { --ink-accent: #22c55e; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-amber { --ink-accent: #f59e0b; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-red { --ink-accent: #ef4444; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-rose { --ink-accent: #f43f5e; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-teal { --ink-accent: #14b8a6; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-orange { --ink-accent: #f97316; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-cyan { --ink-accent: #06b6d4; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-lime { --ink-accent: #84cc16; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-fuchsia { --ink-accent: #d946ef; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-slate { --ink-accent: #94a3b8; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-rose2 { --ink-accent: #fb7185; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-peach { --ink-accent: #fdba74; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-white { --ink-accent: #111111; --ink-accent-ink: #fff; }
+.ink-tags-multi .ink-mode .tag-lime2 { --ink-accent: #a3e635; --ink-accent-ink: #111; }
+.ink-tags-multi .ink-mode .tag-lavender { --ink-accent: #c4b5fd; --ink-accent-ink: #111; }

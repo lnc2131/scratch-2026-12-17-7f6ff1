@@ -1,0 +1,16 @@
+{
+  "name": "text-notes",
+  "private": true,
+  "version": "0.1.0",
+  "description": "####### — text your phone and it organizes your notes. Self-hosted.",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "functions": "supabase functions serve --env-file supabase/functions/.env",
+    "web": "npm --prefix web run dev"
+  },
+  "devDependencies": {
+    "supabase": "^3.6.0"
+  }
+}

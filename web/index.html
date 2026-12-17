@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>####### — text your notes, they organize themselves</title>
+    <meta name="description" content="Text anything from your phone. It lands in a private, searchable, tagged feed." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Paint the chosen look before React loads, so there is no flash. -->
+    <script>
+      try {
+        var signedIn = Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k) })
+        if (signedIn && location.pathname === '/') {
+          var ui = localStorage.getItem('app:uiTheme'), shade = localStorage.getItem('app:inkShade'), theme = localStorage.getItem('app:theme')
+          if (ui === 'ink') { document.documentElement.classList.add('ink-boot'); if (shade === 'dark') document.documentElement.classList.add('ink-dark') }
+          else if (theme === 'light') document.documentElement.classList.add('light-root')
+        }
+      } catch (e) {}
+    </script>
+    <style>
+      html, body, #root { background: #000 }
+      html.light-root, html.light-root body, html.light-root #root { background: #fff }
+      html.ink-boot, html.ink-boot body, html.ink-boot #root { background: #eae8e3 }
+      html.ink-boot.ink-dark, html.ink-boot.ink-dark body, html.ink-boot.ink-dark #root { background: #000 }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
