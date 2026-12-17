@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Bell, Copy, ImagePlus, List, MoreHorizontal, Pin, Printer, Tag as TagIcon, Trash2, Type, X } from 'lucide-react'
 import { APP_NAME } from '../lib/brand'
-import { archivePatch, newItemId, pinPatch, uploadMedia, type MessagePatch } from '../lib/data'
+import { archivePatch, fetchNoteReminder, newItemId, pinPatch, uploadMedia, type MessagePatch } from '../lib/data'
 import { cardWhen, dueText } from '../lib/format'
 import { useProfile } from '../lib/profile'
 import { supabase } from '../lib/supabase'
@@ -53,14 +53,8 @@ export function NoteEditor({ note, onClose, onReminderSet }: { note: Message | n
     setKind(note.content_type)
     setMenu(null)
     setConfirmDelete(false)
-    supabase
-      .from('reminders')
-      .select('*')
-      .eq('message_id', note.id)
-      .eq('sent', false)
-      .order('remind_at')
-      .limit(1)
-      .then(({ data }) => setLinked(((data as Reminder[]) ?? [])[0] ?? null))
+    setLinked(null)
+    fetchNoteReminder(note.id).then(setLinked)
     if (window.matchMedia('(pointer: fine)').matches && note.content_type === 'note')
       setTimeout(() => {
         const el = bodyRef.current
@@ -102,15 +96,36 @@ export function NoteEditor({ note, onClose, onReminderSet }: { note: Message | n
     return Object.keys(patch).length ? patch : null
   }
 
-  function close() {
-    const patch = changes()
-    if (live && patch) dash.patchNote(live.id, patch)
-    onClose()
+  /**
+   * List items texted in while the editor was open are not in its baseline (live updates to the
+   * open note are paused), so a plain write would drop them. Read the server copy and keep them.
+   */
+  async function withServerItems(patch: MessagePatch): Promise<MessagePatch> {
+    if (!live || !patch.todo_items) return patch
+    const { data } = await supabase.from('messages').select('todo_items').eq('id', live.id).maybeSingle()
+    const server = (data?.todo_items ?? []) as TodoItem[]
+    const known = new Set([...(live.todo_items ?? []), ...patch.todo_items].map((i) => i.id))
+    const extras = server.filter((i) => !known.has(i.id))
+    return extras.length ? { ...patch, todo_items: [...patch.todo_items, ...extras] } : patch
   }
 
-  function patchNow(patch: MessagePatch) {
+  function close() {
+    const patch = changes()
+    const id = live?.id
+    onClose()
+    if (!id) return
+    void (async () => {
+      if (patch) await dash.patchNote(id, await withServerItems(patch))
+      // Pick up anything that changed on the server while the sheet was open.
+      await dash.refreshNote(id)
+    })()
+  }
+
+  async function patchNow(patch: MessagePatch) {
     if (!live) return
-    const p = { ...(changes() ?? {}), ...patch }
+    const p = await withServerItems({ ...(changes() ?? {}), ...patch })
+    const extra = (p.todo_items ?? []).filter((i) => !items.some((x) => x.id === i.id))
+    if (extra.length) setItems((prev) => [...prev, ...extra])
     dash.patchNote(live.id, p)
     setCurrent({ ...live, ...p })
   }
@@ -349,15 +364,7 @@ export function NoteEditor({ note, onClose, onReminderSet }: { note: Message | n
         onClose={() => setRemindFor(null)}
         onChanged={() => {
           onReminderSet()
-          if (live)
-            supabase
-              .from('reminders')
-              .select('*')
-              .eq('message_id', live.id)
-              .eq('sent', false)
-              .order('remind_at')
-              .limit(1)
-              .then(({ data }) => setLinked(((data as Reminder[]) ?? [])[0] ?? null))
+          if (live) fetchNoteReminder(live.id).then(setLinked)
         }}
       />
     </>

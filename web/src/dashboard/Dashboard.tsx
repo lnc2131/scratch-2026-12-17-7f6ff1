@@ -100,7 +100,13 @@ export default function Dashboard() {
   }, [query])
 
   const tagById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags])
-  const groups = useMemo(() => selected.map((id) => [id, ...tags.filter((t) => t.parent_tag_id === id).map((t) => t.id)]), [selected, tags])
+  // Keyed on parent links, not the tags array, so a new or recolored tag doesn't reload the feed.
+  const parentSig = useMemo(() => tags.map((t) => `${t.id}>${t.parent_tag_id ?? ''}`).join(','), [tags])
+  const groups = useMemo(
+    () => selected.map((id) => [id, ...tags.filter((t) => t.parent_tag_id === id).map((t) => t.id)]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected, parentSig],
+  )
   const expandedIds = useMemo(() => [...new Set(groups.flat())], [groups])
   const dateFilter = useMemo(() => parseDatePhrase(debounced, timePrefs.timezone), [debounced, timePrefs.timezone])
   const textQuery = dateFilter ? '' : debounced
@@ -134,6 +140,8 @@ export default function Dashboard() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadKey, setLoadKey] = useState(0)
   const seq = useRef(0)
+  const cursor = useRef(0) // server offset of the next page (rows filtered in the browser still count)
+  const resetting = useRef(false)
   const notesRef = useRef(notes)
   const pinnedRef = useRef(pinned)
   notesRef.current = notes
@@ -161,11 +169,21 @@ export default function Dashboard() {
   )
 
   const load = useCallback(
-    async (from: number) => {
+    async (reset: boolean) => {
       if (!profile) return
+      if (!reset && resetting.current) return
+      const from = reset ? 0 : cursor.current
       const my = ++seq.current
-      if (from === 0) setLoading(true)
-      else setLoadingMore(true)
+      if (reset) {
+        resetting.current = true
+        setLoading(true)
+      } else setLoadingMore(true)
+      const append = (rows: Message[]) =>
+        setNotes((prev) => {
+          if (reset) return rows
+          const seen = new Set(prev.map((m) => m.id))
+          return [...prev, ...rows.filter((m) => !seen.has(m.id))]
+        })
       try {
         if (filter === 'reminders') {
           setNotes([])
@@ -176,23 +194,25 @@ export default function Dashboard() {
         if (textQuery) {
           const r = await searchPage(textQuery, from, ascending, filter === 'archived')
           if (my !== seq.current) return
-          const rows = r.rows.filter(matchesLocal)
-          setNotes((prev) => (from === 0 ? rows : [...prev, ...rows]))
+          cursor.current = r.next
+          append(r.rows.filter(matchesLocal))
           setPinned([])
           setMore(r.more)
         } else {
           const [page, pins] = await Promise.all([fetchFeedPage(feedQuery, from), from === 0 ? fetchPinned(feedQuery) : Promise.resolve(null)])
           if (my !== seq.current) return
           const keep = (m: Message) => dateFilter?.weekday === undefined || weekdayIn(m.sent_at, timePrefs.timezone) === dateFilter.weekday
-          setNotes((prev) => (from === 0 ? page.rows.filter(keep) : [...prev, ...page.rows.filter(keep)]))
+          cursor.current = page.next
+          append(page.rows.filter(keep))
           if (pins) setPinned(pins.filter(keep))
           setMore(page.more)
         }
-        if (from === 0) setLoadKey((k) => k + 1)
+        if (reset) setLoadKey((k) => k + 1)
       } catch {
         toast("Couldn't load your notes. Check that the server is running.")
       } finally {
         if (my === seq.current) {
+          resetting.current = false
           setLoading(false)
           setLoadingMore(false)
         }
@@ -203,7 +223,7 @@ export default function Dashboard() {
   )
 
   useEffect(() => {
-    load(0)
+    load(true)
   }, [load])
 
   // ------------------------------------------------------------ local edits
@@ -219,6 +239,7 @@ export default function Dashboard() {
         if (!visible || (m.pinned && !textQuery && filter !== 'archived')) return without
         const had = list.some((x) => x.id === m.id)
         if (had) return list.map((x) => (x.id === m.id ? m : x))
+        if (textQuery) return list // the server decides what matches a search
         const at = Date.parse(m.sent_at)
         const idx = without.findIndex((x) => (ascending ? Date.parse(x.sent_at) > at : Date.parse(x.sent_at) < at))
         if (idx === -1) return moreRef.current ? without : [...without, m]
@@ -240,7 +261,16 @@ export default function Dashboard() {
   const patchNote = useCallback(
     async (id: string, patch: MessagePatch) => {
       const before = findLocal(id)
-      if (!before) return
+      if (!before) {
+        // Not on screen (filtered out or paged away): save without the optimistic step.
+        try {
+          await updateMessage(id, patch)
+          reloadCounts()
+        } catch {
+          toast("Couldn't save that change. Try again.")
+        }
+        return
+      }
       replaceLocal({ ...before, ...patch })
       try {
         await updateMessage(id, patch)
@@ -269,6 +299,14 @@ export default function Dashboard() {
     [tags, replaceLocal, reloadCounts, toast],
   )
 
+  const refreshNote = useCallback(
+    async (id: string) => {
+      const m = await fetchMessage(id)
+      if (m) replaceLocal(m)
+    },
+    [replaceLocal],
+  )
+
   const removeNote = useCallback(
     async (id: string) => {
       setNotes((l) => l.filter((m) => m.id !== id))
@@ -278,7 +316,7 @@ export default function Dashboard() {
         reloadCounts()
       } catch {
         toast("Couldn't delete. Try again.")
-        load(0)
+        load(true)
       }
     },
     [reloadCounts, toast, load],
@@ -384,8 +422,9 @@ export default function Dashboard() {
       toast,
       createTag,
       reloadReminders,
+      refreshNote,
     }),
-    [tags, tagById, terms, profile?.compact_view, meta.hide_link_previews, meta.hold_card, bulk, uid, patchNote, setNoteTags, removeNote, toast, createTag, reloadReminders],
+    [tags, tagById, terms, profile?.compact_view, meta.hide_link_previews, meta.hold_card, bulk, uid, patchNote, setNoteTags, removeNote, toast, createTag, reloadReminders, refreshNote],
   )
 
   // ------------------------------------------------------------ feed items
@@ -673,22 +712,23 @@ export default function Dashboard() {
               onClose={() => setTagPanel(null)}
               onChanged={() => {
                 reloadTags()
-                load(0)
+                load(true)
               }}
             />
           )}
 
           <div>
             {statusLine && <div className="text-xs text-neutral-500 pb-4">{statusLine}</div>}
-            <div key={loadKey} className={ink ? 'ink-assemble' : 'dash-enter'}>
+            {/* Only the list replays its entrance on reload; swipe, calendar, board and flex keep their state. */}
+            <div key={view === 'list' ? loadKey : view} className={view === 'list' ? (ink ? 'ink-assemble' : 'dash-enter') : ''}>
               {feedBody()}
             </div>
             {more && view !== 'swipe' && (
               <div className="flex justify-center pt-4 pb-2">
                 <button
                   className="flex items-center gap-2 px-5 py-2 rounded-xl border border-neutral-700 bg-neutral-900 text-sm text-neutral-400 hover:text-white hover:border-neutral-500 hover:bg-neutral-800 active:scale-95 disabled:opacity-50 transition-all"
-                  disabled={loadingMore}
-                  onClick={() => load(notes.length)}
+                  disabled={loadingMore || loading}
+                  onClick={() => load(false)}
                 >
                   {loadingMore ? (
                     <>
@@ -715,7 +755,7 @@ export default function Dashboard() {
             inArchive={filter === 'archived'}
             onDone={() => {
               setBulk(null)
-              load(0)
+              load(true)
               reloadCounts()
             }}
             onCancel={() => setBulk(null)}

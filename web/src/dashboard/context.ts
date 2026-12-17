@@ -26,6 +26,8 @@ export interface DashApi {
   /** Create a tag by name (already normalized); returns null on failure. */
   createTag: (name: string) => Promise<Tag | null>
   reloadReminders: () => void
+  /** Re-read one note from the server and merge it into the feed. */
+  refreshNote: (id: string) => Promise<void>
   userId: string
 }
 
