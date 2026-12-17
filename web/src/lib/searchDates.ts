@@ -56,11 +56,21 @@ export function parseDatePhrase(raw: string, tz: string, now = new Date()): Date
       to: fromZonedFields({ year: mi === 11 ? y + 1 : y, month: mi === 11 ? 1 : mi + 2, day: 1, hour: 0, minute: 0 }, tz),
     }
   }
-  if (/^\d{1,2}\/\d{1,2}(\/\d{2,4})?$/.test(q) || /^\d{4}-\d{2}-\d{2}$/.test(q)) {
-    const d = new Date(q)
-    if (!Number.isNaN(d.getTime())) {
-      const from = fromZonedFields({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), hour: 0, minute: 0 }, tz)
-      return { from, to: new Date(from.getTime() + 86400000) }
+  // Numeric dates are read by hand: new Date() treats "2026-12-17" as UTC and "12/25" as 2001.
+  let ymd: [number, number, number] | null = null
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(q)
+  const us = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?$/.exec(q)
+  if (iso) ymd = [+iso[1], +iso[2], +iso[3]]
+  else if (us) ymd = [us[3] ? (us[3].length === 2 ? 2000 + +us[3] : +us[3]) : thisYear, +us[1], +us[2]]
+  if (ymd) {
+    const [y, mo, d] = ymd
+    const valid = mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate()
+    if (valid) {
+      const next = new Date(Date.UTC(y, mo - 1, d + 1))
+      return {
+        from: fromZonedFields({ year: y, month: mo, day: d, hour: 0, minute: 0 }, tz),
+        to: fromZonedFields({ year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate(), hour: 0, minute: 0 }, tz),
+      }
     }
   }
   return null

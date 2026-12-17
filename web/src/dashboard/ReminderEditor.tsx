@@ -23,7 +23,9 @@ interface Fields {
 }
 
 const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
-const hasTimeWords = (s: string) => /\d|noon|midnight|morning|afternoon|evening|night/i.test(s)
+// "every 2 weeks" or "on the 15th" name no time of day, so those keep the Remind at time.
+const hasTimeWords = (s: string) =>
+  /\bat\s+\d{1,2}(?::\d{2})?\b|\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b(?:noon|midnight|morning|afternoon|evening|night|tonight)\b/i.test(s)
 
 /** Rebuild a stored rule into the words the parser reads back ("every 2 weeks on monday"). */
 function ruleWords(r: Reminder['rule']): string {
@@ -237,7 +239,7 @@ export function ReminderEditor({
     if (!p?.rule) return 'bad'
     const rule: Rule = hasTimeWords(words) ? p.rule : { ...p.rule, hour: when.hour, minute: when.minute }
     rule.startsAt = new Date(Math.min(at.getTime(), Date.now()))
-    const first = nextOccurrence(rule, new Date(at.getTime() - 60_000), tz)
+    const first = nextOccurrence(rule, new Date(Math.max(at.getTime() - 60_000, Date.now())), tz)
     if (!first) return 'bad'
     return { rule, summary: summarizeRule(rule, timePrefs.time_format, new Date(), tz), next: first }
   }, [repeat, at, tz, when.hour, when.minute, timePrefs.time_format])
@@ -280,21 +282,63 @@ export function ReminderEditor({
         ruleId = null
       }
 
-      const fields = { body: text, remind_at: remindAt.toISOString(), rule_id: ruleId, sent: false, sent_at: null }
+      // Edit semantics (behavior-spec §1.4):
+      // - A sent row whose repeat stays on: the edit goes to the rule and its one pending row.
+      //   The sent row is history and is left alone.
+      // - Otherwise the row takes the new time, and goes back to unsent only if that time is ahead.
       let id = reminder?.id
-      if (id) {
-        const { error } = await supabase.from('reminders').update(fields).eq('id', id)
-        if (error) throw error
+      let tagsBefore: string[] = reminder?.tag_ids ?? []
+      const keepSentRow = !!(reminder?.sent && reminder.rule_id && parsed && ruleId === reminder.rule_id)
+      if (keepSentRow) {
+        const { data: pending } = await supabase.from('reminders').select('id').eq('rule_id', ruleId!).eq('sent', false).order('remind_at')
+        const pendingIds = (pending ?? []).map((r) => r.id as string)
+        if (pendingIds.length) {
+          id = pendingIds[0]
+          const { error } = await supabase.from('reminders').update({ body: text, remind_at: remindAt.toISOString() }).eq('id', id)
+          if (error) throw error
+          if (pendingIds.length > 1) await supabase.from('reminders').delete().in('id', pendingIds.slice(1))
+          const { data: tagRows } = await supabase.from('reminder_tags').select('tag_id').eq('reminder_id', id)
+          tagsBefore = (tagRows ?? []).map((r) => r.tag_id as string)
+        } else {
+          const { data, error } = await supabase
+            .from('reminders')
+            .insert({
+              body: text,
+              remind_at: remindAt.toISOString(),
+              rule_id: ruleId,
+              user_id: dash.userId,
+              message_id: reminder!.message_id,
+              send_list: reminder!.send_list,
+              channel: reminder!.channel,
+            })
+            .select('id')
+            .single()
+          if (error) throw error
+          id = data.id as string
+          tagsBefore = []
+        }
       } else {
-        const { data, error } = await supabase
-          .from('reminders')
-          .insert({ ...fields, user_id: dash.userId, message_id: draft?.message_id ?? null, send_list: draft?.send_list ?? false })
-          .select('id')
-          .single()
-        if (error) throw error
-        id = data.id as string
+        const fields: Record<string, unknown> = { body: text, remind_at: remindAt.toISOString(), rule_id: ruleId }
+        if (remindAt.getTime() > Date.now()) Object.assign(fields, { sent: false, sent_at: null })
+        if (id) {
+          const { error } = await supabase.from('reminders').update(fields).eq('id', id)
+          if (error) throw error
+        } else {
+          const { data, error } = await supabase
+            .from('reminders')
+            .insert({ ...fields, user_id: dash.userId, message_id: draft?.message_id ?? null, send_list: draft?.send_list ?? false })
+            .select('id')
+            .single()
+          if (error) throw error
+          id = data.id as string
+        }
+        // A rule keeps exactly one unsent row.
+        if (ruleId) await supabase.from('reminders').delete().eq('rule_id', ruleId).eq('sent', false).neq('id', id)
       }
-      await setReminderTags(id!, reminder?.tag_ids ?? [], withParents(tagIds, dash.tags))
+      // Repeat removed: its other pending rows must not fire.
+      if (!parsed && reminder?.rule_id)
+        await supabase.from('reminders').delete().eq('rule_id', reminder.rule_id).eq('sent', false).neq('id', reminder.id)
+      await setReminderTags(id!, tagsBefore, withParents(tagIds, dash.tags))
       dash.toast(`Reminder set for ${dueText(remindAt.toISOString(), timePrefs)}.`)
       onChanged()
       onClose()
@@ -307,7 +351,8 @@ export function ReminderEditor({
 
   async function remove() {
     if (!reminder) return onClose()
-    if (reminder.rule_id) await supabase.from('reminder_rules').delete().eq('id', reminder.rule_id)
+    // Deleting a past (sent) occurrence leaves the repeat running; deleting the pending one stops it.
+    if (reminder.rule_id && !reminder.sent) await supabase.from('reminder_rules').update({ active: false }).eq('id', reminder.rule_id)
     const { error } = await supabase.from('reminders').delete().eq('id', reminder.id)
     if (error) return setError("Couldn't delete it. Try again.")
     onChanged()
@@ -326,7 +371,7 @@ export function ReminderEditor({
       {reminder &&
         (confirm ? (
           <>
-            <span className="text-xs text-neutral-400">{reminder.rule_id ? 'Delete it and stop repeating?' : 'Delete this reminder?'}</span>
+            <span className="text-xs text-neutral-400">{reminder.rule_id && !reminder.sent ? 'Delete it and stop repeating?' : 'Delete this reminder?'}</span>
             <button className="text-xs px-3 py-2 rounded-lg border border-neutral-700 text-neutral-300" onClick={() => setConfirm(false)}>
               Keep
             </button>

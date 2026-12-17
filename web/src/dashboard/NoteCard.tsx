@@ -58,6 +58,11 @@ function ListBody({ note }: { note: Message }) {
   const items = note.todo_items ?? []
   const [showDone, setShowDone] = useState(false)
   const [leaving, setLeaving] = useState<string | null>(null)
+  // Delete-mode ticks land after a short animation; read the latest items then, and keep every
+  // item already ticked away, so two quick ticks don't bring the first one back.
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const deleted = useRef(new Set<string>())
   const open = items.filter((i) => !i.checked)
   const done = items.filter((i) => i.checked)
   const limit = compact ? 5 : 30
@@ -66,9 +71,10 @@ function ListBody({ note }: { note: Message }) {
     const deleteMode = profile?.list_item_behavior === 'delete' && !item.checked
     if (deleteMode) {
       setLeaving(item.id)
+      deleted.current.add(item.id)
       setTimeout(() => {
         setLeaving(null)
-        patchNote(note.id, { todo_items: items.filter((i) => i.id !== item.id) })
+        patchNote(note.id, { todo_items: itemsRef.current.filter((i) => !deleted.current.has(i.id)) })
       }, 260)
       return
     }
@@ -124,8 +130,9 @@ function ListBody({ note }: { note: Message }) {
 function TextBody({ note }: { note: Message }) {
   const { terms, compact, tagById, patchNote, openLink } = useDash()
   const { profile } = useProfile()
-  const text = useMemo(() => {
-    if (!profile?.strip_tag_text) return note.body
+  // Hides #tags in what is shown. Checklist line numbers still come from the stored body.
+  const strip = useMemo(() => {
+    if (!profile?.strip_tag_text) return (t: string) => t
     const keys = new Set<string>()
     for (const id of note.tag_ids) {
       const t = tagById.get(id)
@@ -134,9 +141,10 @@ function TextBody({ note }: { note: Message }) {
       t.keywords.forEach((k) => keys.add(matchKey(k)))
     }
     keys.add('PIN')
-    return stripTagText(note.body, keys)
-  }, [note.body, note.tag_ids, profile?.strip_tag_text, tagById])
-  const blocks = splitChecklist(text)
+    return (t: string) => stripTagText(t, keys)
+  }, [note.tag_ids, profile?.strip_tag_text, tagById])
+  const text = useMemo(() => strip(note.body), [strip, note.body])
+  const blocks = useMemo(() => splitChecklist(note.body).map((b) => ({ ...b, text: strip(b.text) })), [strip, note.body])
   const hasChecks = blocks.some((b) => b.kind === 'check')
   const long = text.length > 420 || text.split('\n').length > 10
   const clamp = compact || note.email_subject ? 'line-clamp-6' : long ? 'note-clamp' : ''

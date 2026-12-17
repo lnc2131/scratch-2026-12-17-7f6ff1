@@ -20,9 +20,19 @@ interface Draft {
   items: TodoItem[]
   pinned: boolean
   tagIds: string[]
+  /** Fixed per draft, so a retried save finds the row it already made instead of adding a copy. */
+  noteId: string
 }
 
-const blank = (tagIds: string[] = []): Draft => ({ mode: 'note', text: '', title: '', items: [{ id: newItemId(), text: '', checked: false }], pinned: false, tagIds })
+const blank = (tagIds: string[] = []): Draft => ({
+  mode: 'note',
+  text: '',
+  title: '',
+  items: [{ id: newItemId(), text: '', checked: false }],
+  pinned: false,
+  tagIds,
+  noteId: crypto.randomUUID(),
+})
 
 export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boolean; onClose: () => void; onCreated: (m: Message | null) => void; defaultTagIds: string[] }) {
   const dash = useDash()
@@ -32,6 +42,7 @@ export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boo
   const [thumbs, setThumbs] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const uploaded = useRef<{ files: File[]; media: { paths: string[]; firstType: string | null } } | null>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -42,7 +53,7 @@ export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boo
     } catch {
       restored = null
     }
-    setD(restored ?? blank(defaultTagIds))
+    setD(restored ? { ...restored, noteId: restored.noteId ?? crypto.randomUUID() } : blank(defaultTagIds))
     setFiles([])
     setTimeout(() => textRef.current?.focus(), 380)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,7 +80,7 @@ export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boo
   const isEmpty = d.mode === 'todo' ? !d.title.trim() && !d.items.some((i) => i.text.trim()) : !d.text.trim() && files.length === 0
 
   async function resolveTags(text: string): Promise<string[]> {
-    const ids = new Set([...d.tagIds, ...keywordTagIds(text, dash.tags)])
+    const ids = new Set([...d.tagIds.filter((id) => dash.tagById.has(id)), ...keywordTagIds(text, dash.tags)])
     for (const name of hashtagNames(text)) {
       const existing = dash.tags.find((t) => matchKey(t.name) === matchKey(name))
       if (existing) ids.add(existing.id)
@@ -98,8 +109,13 @@ export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boo
         dash.toast(r.data.reply ?? 'Reminder set.')
         onCreated(null)
       } else {
-        const media = files.length ? await uploadMedia(dash.userId, files) : null
-        const id = crypto.randomUUID()
+        // A retry after a failed save reuses the files already uploaded for this set of attachments.
+        let media = uploaded.current?.files === files ? uploaded.current.media : null
+        if (!media && files.length) {
+          media = await uploadMedia(dash.userId, files)
+          uploaded.current = { files, media }
+        }
+        const id = d.noteId
         const now = new Date().toISOString()
         const isList = d.mode === 'todo'
         const hasPin = !isList && hasPinToken(d.text)
@@ -120,7 +136,12 @@ export function Compose({ open, onClose, onCreated, defaultTagIds }: { open: boo
           media_content_type: media?.firstType ?? null,
         }
         const { error } = await supabase.from('messages').insert(row)
-        if (error && error.code !== '23505') throw error
+        if (error?.code === '23505') {
+          // An earlier try already made this note: bring it up to date with the draft instead.
+          const { id: _id, user_id: _uid, sent_at: _sent, ...rest } = row
+          const { error: again } = await supabase.from('messages').update(rest).eq('id', id)
+          if (again) throw again
+        } else if (error) throw error
         const tagIds = await resolveTags(isList ? `${title ?? ''} ${d.items.map((i) => i.text).join(' ')}` : d.text)
         if (tagIds.length) await setMessageTags(id, [], tagIds)
         onCreated(await fetchMessage(id))

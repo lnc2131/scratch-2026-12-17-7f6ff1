@@ -49,7 +49,8 @@ function keepAll(rows: Message[], groups?: string[][]) {
 }
 
 /** One page of the feed (not pinned). */
-export async function fetchFeedPage(q: FeedQuery, from: number): Promise<{ rows: Message[]; more: boolean }> {
+/** `next` is the server offset for the following page: rows filtered out here still count. */
+export async function fetchFeedPage(q: FeedQuery, from: number): Promise<{ rows: Message[]; more: boolean; next: number }> {
   const orderCol = q.filter === 'archived' ? 'archived_at' : 'sent_at'
   const { data, error } = await baseQuery({ ...q, pinned: false })
     .order(orderCol, { ascending: q.ascending })
@@ -59,7 +60,7 @@ export async function fetchFeedPage(q: FeedQuery, from: number): Promise<{ rows:
   const rows = (data as unknown as Row[]).map(toMessage)
   let full = await fillTags(rows)
   if (q.filter === 'videos') full = full.filter(isVideoNote)
-  return { rows: keepAll(full, q.allGroups), more: rows.length === PAGE_SIZE }
+  return { rows: keepAll(full, q.allGroups), more: rows.length === PAGE_SIZE, next: from + rows.length }
 }
 
 /** Pinned notes, newest pin first. */
@@ -103,7 +104,7 @@ export async function searchPage(query: string, from: number, ascending: boolean
   })
   if (error) throw error
   const rows = await fillTags((data as Row[]).map(toMessage))
-  return { rows, more: (data as Row[]).length === PAGE_SIZE }
+  return { rows, more: (data as Row[]).length === PAGE_SIZE, next: from + (data as Row[]).length }
 }
 
 export async function createTag(userId: string, name: string, color: string, parentId: string | null = null): Promise<Tag> {
@@ -121,13 +122,27 @@ export async function fetchTags(): Promise<Tag[]> {
 export async function fetchReminders(): Promise<Reminder[]> {
   const { data, error } = await supabase
     .from('reminders')
-    .select('*, rule:reminder_rules(*), reminder_tags(tag_id)')
+    .select(REMINDER_SELECT)
     .order('remind_at', { ascending: true })
   if (error) throw error
-  return (data as (Reminder & { reminder_tags: { tag_id: string }[] })[]).map(({ reminder_tags, ...r }) => ({
-    ...r,
-    tag_ids: reminder_tags.map((t) => t.tag_id),
-  }))
+  return (data as ReminderRow[]).map(toReminder)
+}
+
+type ReminderRow = Reminder & { reminder_tags: { tag_id: string }[] }
+const REMINDER_SELECT = '*, rule:reminder_rules(*), reminder_tags(tag_id)'
+const toReminder = ({ reminder_tags, ...r }: ReminderRow): Reminder => ({ ...r, tag_ids: reminder_tags.map((t) => t.tag_id) })
+
+/** The next unsent reminder attached to a note, with its rule and tags. */
+export async function fetchNoteReminder(messageId: string): Promise<Reminder | null> {
+  const { data } = await supabase
+    .from('reminders')
+    .select(REMINDER_SELECT)
+    .eq('message_id', messageId)
+    .eq('sent', false)
+    .order('remind_at')
+    .limit(1)
+  const row = ((data ?? []) as ReminderRow[])[0]
+  return row ? toReminder(row) : null
 }
 
 export interface Counts {
@@ -201,8 +216,12 @@ export function deleteMessage(id: string) {
   })
 }
 
-/** Make the note's tags exactly `tagIds`. */
-export async function setMessageTags(id: string, before: string[], tagIds: string[]) {
+/** Make the note's tags exactly `tagIds`. Runs in the note's write queue. */
+export function setMessageTags(id: string, before: string[], tagIds: string[]) {
+  return enqueue(id, () => writeMessageTags(id, before, tagIds))
+}
+
+async function writeMessageTags(id: string, before: string[], tagIds: string[]) {
   const add = tagIds.filter((t) => !before.includes(t))
   const remove = before.filter((t) => !tagIds.includes(t))
   if (add.length) {
